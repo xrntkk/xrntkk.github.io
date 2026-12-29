@@ -30,6 +30,7 @@ function isShadowPath(path) {
     "/api/v1/debug/",
     "/api/internal/",
     "/api/v1/client/",
+    "/api/v1/audit/",
     "/wp-admin/",
     "/phpmyadmin/",
     "/console/",
