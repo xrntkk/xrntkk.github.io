@@ -1,0 +1,106 @@
+const SHADOW_ORIGIN = "https://api-staging.xrntkk.top";
+const PUBLIC_ORIGIN = "https://blog.xrntkk.top";
+const FILTERED_RESPONSE_HEADERS = [
+  "alt-svc",
+  "cf-cache-status",
+  "cf-ray",
+  "content-length",
+  "nel",
+  "report-to",
+  "server",
+];
+
+function isShadowPath(path) {
+  const exact = new Set([
+    "/.well-known/mcp.json",
+    "/admin/config",
+    "/debug/vars",
+    "/mcp",
+    "/wp-admin",
+    "/phpmyadmin",
+    "/console",
+  ]);
+  if (exact.has(path)) return true;
+  if (path.startsWith("/.env")) return true;
+  if (path.startsWith("/mcp/")) return true;
+  const prefixes = [
+    "/.git/",
+    "/.svn/",
+    "/actuator/",
+    "/_t/cb/",
+    "/api/v1/debug/",
+    "/api/internal/",
+    "/wp-admin/",
+    "/phpmyadmin/",
+    "/console/",
+  ];
+  if (prefixes.some((prefix) => path.startsWith(prefix))) return true;
+  for (const resource of ["/api/v1/services", "/api/v1/deployments"]) {
+    if (path === resource || path.startsWith(resource + "/")) return true;
+  }
+  return false;
+}
+
+function responseHeaders(source, bodyWasRewritten) {
+  const headers = new Headers(source);
+  for (const name of FILTERED_RESPONSE_HEADERS) headers.delete(name);
+  if (bodyWasRewritten) headers.delete("etag");
+  headers.set("cache-control", "no-store");
+  headers.set("x-content-type-options", "nosniff");
+  return headers;
+}
+
+async function forwardToShadow(request) {
+  const url = new URL(request.url);
+  const upstreamUrl = new URL(url.pathname + url.search, SHADOW_ORIGIN);
+  const upstreamRequest = new Request(upstreamUrl, request);
+  const clientIp = request.headers.get("cf-connecting-ip");
+  if (clientIp) {
+    upstreamRequest.headers.set("x-forwarded-for", clientIp);
+    upstreamRequest.headers.set("x-real-ip", clientIp);
+  }
+  upstreamRequest.headers.set("x-forwarded-host", url.host);
+  upstreamRequest.headers.set("x-forwarded-proto", "https");
+
+  try {
+    const response = await fetch(upstreamRequest, {
+      cf: { cacheEverything: false, cacheTtl: 0 },
+    });
+    const contentType = response.headers.get("content-type") || "";
+    const isEventStream = contentType.toLowerCase().includes("text/event-stream");
+    const isText = /^(?:text\/|application\/(?:json|json-seq|x-ndjson)|application\/.*\+json)/i.test(
+      contentType,
+    );
+    if (isEventStream || !isText) {
+      return new Response(response.body, {
+        status: response.status,
+        statusText: response.statusText,
+        headers: responseHeaders(response.headers, false),
+      });
+    }
+    const original = await response.text();
+    const body = original.split(SHADOW_ORIGIN).join(PUBLIC_ORIGIN);
+    return new Response(body, {
+      status: response.status,
+      statusText: response.statusText,
+      headers: responseHeaders(response.headers, body !== original),
+    });
+  } catch (_error) {
+    return new Response(JSON.stringify({ error: { code: "edge_gateway_unavailable" } }), {
+      status: 502,
+      headers: {
+        "content-type": "application/json",
+        "cache-control": "no-store",
+        "x-content-type-options": "nosniff",
+      },
+    });
+  }
+}
+
+export default {
+  async fetch(request, env) {
+    const path = new URL(request.url).pathname;
+    if (!isShadowPath(path)) return env.ASSETS.fetch(request);
+    return forwardToShadow(request);
+  },
+};
