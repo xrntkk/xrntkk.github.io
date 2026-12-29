@@ -1,5 +1,4 @@
 const SHADOW_ORIGIN = "https://api-staging.xrntkk.top";
-const PUBLIC_ORIGIN = "https://blog.xrntkk.top";
 const FILTERED_RESPONSE_HEADERS = [
   "alt-svc",
   "cf-cache-status",
@@ -52,6 +51,7 @@ function responseHeaders(source, bodyWasRewritten) {
 
 async function forwardToShadow(request, env) {
   const url = new URL(request.url);
+  const publicOrigin = `${url.protocol}//${url.host}`;
   const upstreamUrl = new URL(url.pathname + url.search, SHADOW_ORIGIN);
   const upstreamRequest = new Request(upstreamUrl, request);
   const clientIp = request.headers.get("cf-connecting-ip");
@@ -83,7 +83,7 @@ async function forwardToShadow(request, env) {
       });
     }
     const original = await response.text();
-    const body = original.split(SHADOW_ORIGIN).join(PUBLIC_ORIGIN);
+    const body = original.split(SHADOW_ORIGIN).join(publicOrigin);
     return new Response(body, {
       status: response.status,
       statusText: response.statusText,
