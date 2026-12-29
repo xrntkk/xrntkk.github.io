@@ -50,7 +50,7 @@ function responseHeaders(source, bodyWasRewritten) {
   return headers;
 }
 
-async function forwardToShadow(request) {
+async function forwardToShadow(request, env) {
   const url = new URL(request.url);
   const upstreamUrl = new URL(url.pathname + url.search, SHADOW_ORIGIN);
   const upstreamRequest = new Request(upstreamUrl, request);
@@ -58,6 +58,10 @@ async function forwardToShadow(request) {
   if (clientIp) {
     upstreamRequest.headers.set("x-forwarded-for", clientIp);
     upstreamRequest.headers.set("x-real-ip", clientIp);
+    if (env.AEGISPOT_EDGE_TOKEN) {
+      upstreamRequest.headers.set("x-aegispot-client-ip", clientIp);
+      upstreamRequest.headers.set("x-aegispot-edge-token", env.AEGISPOT_EDGE_TOKEN);
+    }
   }
   upstreamRequest.headers.set("x-forwarded-host", url.host);
   upstreamRequest.headers.set("x-forwarded-proto", "https");
@@ -101,6 +105,6 @@ export default {
   async fetch(request, env) {
     const path = new URL(request.url).pathname;
     if (!isShadowPath(path)) return env.ASSETS.fetch(request);
-    return forwardToShadow(request);
+    return forwardToShadow(request, env);
   },
 };
