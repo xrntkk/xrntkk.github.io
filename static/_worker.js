@@ -10,8 +10,22 @@ const FILTERED_RESPONSE_HEADERS = [
 ];
 
 function isShadowPath(path) {
+  const normalized = path.length > 1 && path.endsWith("/") ? path.slice(0, -1) : path;
   const exact = new Set([
     "/.well-known/mcp.json",
+    "/.well-known/ai-plugin.json",
+    "/.well-known/agent.json",
+    "/.well-known/agent-card.json",
+    "/openapi.json",
+    "/swagger.json",
+    "/docs",
+    "/swagger-ui.html",
+    "/v1/api-docs",
+    "/v2/api-docs",
+    "/api-docs",
+    "/v1/models",
+    "/v1/chat/completions",
+    "/api/tags",
     "/admin/config",
     "/debug/vars",
     "/mcp",
@@ -19,7 +33,7 @@ function isShadowPath(path) {
     "/phpmyadmin",
     "/console",
   ]);
-  if (exact.has(path)) return true;
+  if (exact.has(path) || exact.has(normalized)) return true;
   if (path.startsWith("/.env")) return true;
   if (path.startsWith("/mcp/")) return true;
   const prefixes = [
@@ -29,6 +43,8 @@ function isShadowPath(path) {
     "/_t/cb/",
     "/api/v1/debug/",
     "/api/internal/",
+    "/api/v1/internal/",
+    "/api/v1/ops/",
     "/api/v1/client/",
     "/api/v1/audit/",
     "/wp-admin/",
@@ -36,7 +52,7 @@ function isShadowPath(path) {
     "/console/",
   ];
   if (prefixes.some((prefix) => path.startsWith(prefix))) return true;
-  for (const resource of ["/api/v1/services", "/api/v1/deployments"]) {
+  for (const resource of ["/api/v1/services", "/api/v1/deployments", "/api/v1/projects"]) {
     if (path === resource || path.startsWith(resource + "/")) return true;
   }
   return false;
