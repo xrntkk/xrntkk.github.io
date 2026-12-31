@@ -367,7 +367,7 @@ export default {
     const path = url.pathname;
     if (isEdgeStaticBlockPath(path)) {
       ctx?.waitUntil?.(postSignedEdgeBeacon(request, env, url));
-      return env.ASSETS.fetch(sanitizeAssetRequest(request));
+      return nativeNotFound(request, env, `${url.protocol}//${url.host}`);
     }
     if (!isShadowPath(path, env)) return env.ASSETS.fetch(sanitizeAssetRequest(request));
     return forwardToShadow(request, env);
